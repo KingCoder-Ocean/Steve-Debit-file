@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customer Balances Checker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+/* VOICE: plain, exact, for a credit controller at a desk.
+   IDEA: a precision instrument - one long scale from unpaid invoices down to what is really owed.
+   PICTURE: the drop panel first, then the big readout over a horizontal scale with the unallocated money cut out.
+   COLOUR and TYPE: aluminium, black, one orange pointer; Geist.
+   LAYOUT: drop zone, readout + scale, counts, then the customer table with search and action filters. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#0b0b0c,#ececee);--mute:light-dark(#5b5e64,#9a9ea6);--line:light-dark(#c9cbd0,#2e3136);--acc:#ff4f00;--pay:light-dark(#2b2d31,#c8cbd1);--cr:light-dark(#8a8e96,#6b6f77);--red:light-dark(#c4260a,#ff7a52)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1340px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:600;margin:0 0 6px;text-wrap:balance}
+h2{font-size:22px;font-weight:600;margin:0 0 12px}
+.sub{color:var(--mute);margin:0 0 22px;max-width:70ch}
+.drop{border:2px dashed var(--line);border-radius:14px;background:var(--card);padding:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;align-items:center;transition:border-color .15s}
+.drop.over{border-color:var(--acc)}
+.slot{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--bg)}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--mute);flex:none}
+.slot.ok .dot{background:var(--acc);border-color:var(--acc)}
+.slot b{display:block;font-weight:600}.slot span{color:var(--mute);font-size:14px}
+button,.btn{font:inherit;font-size:16px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;font-weight:500}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#msg{margin:12px 0 0;color:var(--red);font-size:15px;min-height:1px}
+.hide{display:none!important}
+.readout{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin:8px 0 18px}
+.big{font-size:clamp(40px,7vw,76px);font-weight:600;line-height:1;letter-spacing:-.02em;white-space:nowrap}
+.big small{font-size:.45em;color:var(--mute);font-weight:500}
+.scale{position:relative;height:56px;border-radius:8px;background:var(--card);border:1px solid var(--line);overflow:hidden;display:flex}
+.scale div{height:100%}
+.s-owed{background:var(--ink)}.s-pay{background:var(--acc)}.s-cr{background:repeating-linear-gradient(45deg,var(--acc) 0 4px,transparent 4px 8px)}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px 24px;margin-top:14px}
+.legend div{border-top:3px solid var(--line);padding-top:8px}
+.legend .l1{border-color:var(--ink)}.legend .l2{border-color:var(--acc)}.legend .l3{border-image:repeating-linear-gradient(90deg,var(--acc) 0 4px,transparent 4px 8px) 3}
+.legend b{display:block;font-size:22px;font-weight:600;white-space:nowrap}.legend span{color:var(--mute);font-size:14px}
+.counts{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 0}
+.chip{min-height:44px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:500;cursor:pointer;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip em{font-style:normal;color:var(--acc);margin-left:6px;font-weight:600}
+.chip[aria-pressed=true] em{color:var(--acc)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 12px;align-items:center}
+.tools input{font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);flex:1 1 260px}
+.scroll{overflow-x:auto;background:var(--card);border-radius:12px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--card);font-weight:600;font-size:13px;color:var(--mute);cursor:pointer;user-select:none;white-space:nowrap}
+th.n,td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--bg)}
+td.owe{font-weight:600}td.neg{color:var(--red)}
+tfoot td{font-weight:600;border-bottom:0}
+.tag{font-size:13px;padding:2px 8px;border-radius:6px;background:var(--bg);white-space:nowrap}
+.tag.a{background:var(--acc);color:#fff}
+.note{color:var(--mute);font-size:14px;margin-top:10px}
+dialog{border:0;border-radius:14px;padding:0;width:min(860px,94vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+.dhead{display:flex;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line)}
+.dbody{padding:16px 20px 22px;max-height:70vh;overflow:auto}
+.ok{color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.drop{padding:16px}}
+@media(prefers-reduced-motion:no-preference){.scale div{transition:width .6s ease}}
+</style>
+</head>
+<body>
+<main>
+<section class="band">
+  <h1>Customer balances checker</h1>
+  <p class="sub">Drop in this morning's <b>SDL250</b> and <b>SDL200</b> CSV exports from Swords. It shows what each customer owes and how much money is sitting unallocated. Files are read in your browser only and are not uploaded anywhere.</p>
+  <label class="drop" id="drop">
+    <div class="slot" id="s250"><i class="dot"></i><div><b>SDL250 - aged debtors</b><span id="n250">Not loaded yet</span></div></div>
+    <div class="slot" id="s200"><i class="dot"></i><div><b>SDL200 - open transactions</b><span id="n200">Not loaded yet</span></div></div>
+    <div><span class="btn" style="display:inline-flex;align-items:center">Choose files</span> <span class="ok">or drag both here</span>
+      <input type="file" id="file" accept=".csv,text/csv" multiple class="hide"></div>
+  </label>
+  <p id="msg" role="status"></p>
+</section>
+
+<section class="band hide" id="res" style="padding-top:0">
+  <h2 id="asat">Total customers owe us</h2>
+  <div class="readout"><div class="big" id="total"></div><div class="ok" id="totnote"></div></div>
+  <div class="scale" id="scale" aria-hidden="true"><div class="s-owed"></div><div class="s-pay"></div><div class="s-cr"></div></div>
+  <div class="legend">
+    <div class="l1"><b id="lInv"></b><span>Unpaid invoices</span></div>
+    <div class="l2"><b id="lPay"></b><span id="lPayN">Unallocated payments</span></div>
+    <div class="l3"><b id="lCr"></b><span id="lCrN">Unallocated credit notes</span></div>
+    <div><b id="lOver"></b><span>Of the total, overdue</span></div>
+  </div>
+  <p class="note" id="check"></p>
+
+  <div class="counts" id="chips"></div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Search account or customer name" aria-label="Search">
+    <button class="ghost" id="copy">Copy table for Excel</button>
+  </div>
+  <div class="scroll">
+    <table id="tbl"><thead><tr id="hr"></tr></thead><tbody id="tb"></tbody><tfoot id="tf"></tfoot></table>
+  </div>
+  <p class="note">Click a customer to see their open invoices, payments and credit notes. "Owes us" = unpaid invoices - unallocated payments - unallocated credit notes, and matches the SDL250 balance.</p>
+</section>
+</main>
+
+<dialog id="dlg"><div class="dhead"><div><h2 id="dT" style="margin:0"></h2><span class="ok" id="dS"></span></div><button class="ghost" id="dX">Close</button></div><div class="dbody" id="dB"></div></dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gbp=v=>(v<0?'-':'')+'£'+Math.abs(v).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const gbp0=v=>(v<0?'-':'')+'£'+Math.abs(v).toLocaleString('en-GB',{maximumFractionDigits:0});
+const num=s=>{const t=String(s??'').replace(/[£,\s]/g,'');const n=parseFloat(t);return isFinite(n)?n:0};
+const r2=v=>Math.round(v*100)/100;
+let d250=null,d200=null,rows=[],items={},filter='All',sortK='owe',sortD=-1;
+
+function parseCSV(t){const out=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'){row.push(f);out.push(row);row=[];f=''}else if(c!=='\r')f+=c}
+  if(f||row.length){row.push(f);out.push(row)}
+  const h=(out.shift()||[]).map(x=>x.trim());
+  return {h,data:out.map(r=>{const o={};h.forEach((k,i)=>o[k]=(r[i]??'').trim());return o})};}
+
+function readFile(file){return new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsText(file,'windows-1252')})}
+
+async function take(files){
+  $('msg').textContent='';
+  for(const f of files){
+    const p=parseCSV(await readFile(f));
+    if(p.h.includes('TRoutst')&&p.h.includes('CustCode')){d200=p;$('n200').textContent=f.name;$('s200').classList.add('ok')}
+    else if(p.h.includes('A/c')&&p.h.includes('Balance')){d250=p;$('n250').textContent=f.name;$('s250').classList.add('ok')}
+    else $('msg').textContent=`"${f.name}" doesn't look like an SDL250 or SDL200 export (missing the A/c + Balance or CustCode + TRoutst columns).`;
+  }
+  if(d250)build();
+  if(d250&&!d200)$('msg').textContent='SDL250 loaded. Add the SDL200 too to split out unallocated payments and credit notes.';
+}
+
+function build(){
+  items={};
+  if(d200)for(const r of d200.data){if(!r.CustCode)continue;
+    (items[r.CustCode]??=[]).push({date:r.TRdate,num:r.TRnumber,ref:r.TRreference,type:r.TRtype,val:num(r.TRvalue),out:num(r.TRoutst),due:r.DueDate})}
+  rows=d250.data.filter(r=>r['A/c']).map(r=>{
+    const code=r['A/c'],its=items[code]||[];
+    let inv=0,pay=0,cr=0;
+    for(const t of its){if(t.out>0)inv+=t.out;else if(t.type==='Payment')pay-=t.out;else cr-=t.out}
+    const bal=num(r.Balance),lim=num(r['Credit Limit']),od=num(r.Overdue),older=num(r.Older);
+    if(!d200)inv=Math.max(bal,0);
+    const x={code,name:r.Name,inv:r2(inv),pay:r2(pay),cr:r2(cr),owe:bal,od,lim,older,diff:d200?r2(inv-pay-cr-bal):0,
+      rep:(r.Salesman||'').replace(/^\d+\s*/,''),terms:(r.Terms||'').replace(/^\d+\s*/,''),tel:r.Telephone,contact:r.Contact,lastPay:r['Last payment'],lastInv:r['Last invoice']};
+    x.act=x.owe<=-0.005?'In credit':(x.pay+x.cr>0.005&&x.inv>0.005)?'Allocate money':(x.lim>0&&x.owe>x.lim)?'Over limit':x.od>0.005?'Overdue':x.owe>0.005?'OK':'Clear';
+    return x});
+  summary();render();$('res').classList.remove('hide');
+}
+
+const sum=(a,k)=>a.reduce((s,x)=>s+x[k],0);
+function summary(){
+  const inv=sum(rows,'inv'),pay=sum(rows,'pay'),cr=sum(rows,'cr'),owe=sum(rows,'owe'),od=sum(rows,'od');
+  $('total').textContent=gbp(owe);
+  const owing=rows.filter(x=>x.owe>0.005).length,cred=rows.filter(x=>x.owe<-0.005);
+  $('totnote').textContent=`${owing} customers owe us · ${cred.length} in credit (we owe them ${gbp(-sum(cred,'owe'))})`;
+  const base=inv||1,sc=$('scale').children;
+  sc[0].style.width=(Math.max(owe,0)/base*100)+'%';sc[1].style.width=(pay/base*100)+'%';sc[2].style.width=(cr/base*100)+'%';
+  $('lInv').textContent=gbp(inv);$('lPay').textContent=gbp(pay);$('lCr').textContent=gbp(cr);$('lOver').textContent=gbp(od);
+  $('lPayN').textContent=`Unallocated payments · ${rows.filter(x=>x.pay>0).length} customers`;
+  $('lCrN').textContent=`Unallocated credit notes · ${rows.filter(x=>x.cr>0).length} customers`;
+  const bad=rows.filter(x=>Math.abs(x.diff)>0.01);
+  $('check').textContent=!d200?'SDL200 not loaded: unallocated money is not split out yet.':bad.length?`Check: ${bad.length} customer(s) where SDL200 lines do not add up to the SDL250 balance (${bad.slice(0,5).map(x=>x.code).join(', ')}). The two files may be from different times.`:`Check passed: SDL200 open items add up to the SDL250 balance for all ${rows.length} customers.`;
+  const acts=['All','Allocate money','Over limit','Overdue','In credit','OK'];
+  $('chips').innerHTML=acts.map(a=>`<button class="chip" data-a="${a}" aria-pressed="${a===filter}">${a}<em>${a==='All'?rows.length:rows.filter(x=>x.act===a).length}</em></button>`).join('');
+}
+
+const cols=[['code','Account'],['name','Customer'],['inv','Unpaid invoices',1],['pay','Unallocated payments',1],['cr','Unallocated credits',1],['owe','Owes us',1],['od','Overdue',1],['lim','Credit limit',1],['act','Action']];
+function view(){const q=$('q').value.trim().toLowerCase();
+  return rows.filter(x=>(filter==='All'||x.act===filter)&&(!q||x.code.toLowerCase().includes(q)||x.name.toLowerCase().includes(q)))
+    .sort((a,b)=>{const p=a[sortK],r=b[sortK];return (typeof p==='number'?p-r:String(p).localeCompare(r))*sortD})}
+function render(){
+  const v=view();
+  $('hr').innerHTML=cols.map(([k,l,n])=>`<th class="${n?'n':''}" data-k="${k}">${l}${k===sortK?(sortD<0?' ↓':' ↑'):''}</th>`).join('');
+  $('tb').innerHTML=v.map(x=>`<tr data-c="${esc(x.code)}">${cols.map(([k,,n])=>{
+    if(k==='act')return `<td><span class="tag ${x.act==='Allocate money'||x.act==='Over limit'?'a':''}">${esc(x.act)}</span></td>`;
+    if(n){const val=x[k];return `<td class="n ${k==='owe'?'owe':''} ${val<0?'neg':''}">${val?gbp(val):'-'}</td>`}
+    return `<td>${esc(x[k])}</td>`}).join('')}</tr>`).join('')||`<tr><td colspan="9" class="ok">No customers match.</td></tr>`;
+  $('tf').innerHTML=`<tr><td></td><td>Total (${v.length})</td>${['inv','pay','cr','owe','od'].map(k=>`<td class="n">${gbp(sum(v,k))}</td>`).join('')}<td></td><td></td></tr>`;
+}
+
+function detail(code){
+  const x=rows.find(r=>r.code===code);if(!x)return;
+  $('dT').textContent=`${x.name} (${x.code})`;
+  $('dS').textContent=[`Owes ${gbp(x.owe)}`,x.terms,x.rep&&`Rep: ${x.rep}`,x.contact,x.tel,x.lastPay&&!x.lastPay.startsWith('00')&&`Last payment ${x.lastPay}`].filter(Boolean).join(' · ');
+  const its=(items[code]||[]).slice();
+  $('dB').innerHTML=!its.length?'<p class="ok">No SDL200 lines for this customer.</p>':
+   `<div class="scroll"><table><thead><tr><th>Date</th><th>Type</th><th>Number</th><th>Reference</th><th class="n">Value</th><th class="n">Still open</th><th>Due</th></tr></thead><tbody>${
+   its.map(t=>`<tr><td>${esc(t.date)}</td><td>${t.out<0?`<span class="tag a">${esc(t.type)} - unallocated</span>`:esc(t.type)}</td><td>${esc(t.num)}</td><td>${esc(t.ref)}</td><td class="n">${gbp(t.val)}</td><td class="n ${t.out<0?'neg':''}">${gbp(t.out)}</td><td>${esc(t.due)}</td></tr>`).join('')
+   }</tbody><tfoot><tr><td colspan="5">Total open</td><td class="n">${gbp(r2(its.reduce((s,t)=>s+t.out,0)))}</td><td></td></tr></tfoot></table></div>`;
+  $('dlg').showModal();
+}
+
+const dz=$('drop');
+['dragenter','dragover'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',ev=>take([...ev.dataTransfer.files]));
+$('file').addEventListener('change',ev=>{take([...ev.target.files]);ev.target.value=''});
+$('q').addEventListener('input',render);
+$('chips').addEventListener('click',ev=>{const b=ev.target.closest('.chip');if(!b)return;filter=b.dataset.a;summary();render()});
+$('hr').addEventListener('click',ev=>{const k=ev.target.closest('th')?.dataset.k;if(!k)return;sortD=k===sortK?-sortD:(['code','name','act'].includes(k)?1:-1);sortK=k;render()});
+$('tb').addEventListener('click',ev=>{const c=ev.target.closest('tr')?.dataset.c;if(c)detail(c)});
+$('dX').addEventListener('click',()=>$('dlg').close());
+$('copy').addEventListener('click',async()=>{
+  const v=view(),lines=[cols.map(c=>c[1]).join('\t'),...v.map(x=>cols.map(([k,,n])=>n?x[k].toFixed(2):x[k]).join('\t'))];
+  try{await navigator.clipboard.writeText(lines.join('\n'));$('copy').textContent=`Copied ${v.length} rows - paste into Excel`}
+  catch{$('copy').textContent='Copy blocked by browser'}
+  setTimeout(()=>$('copy').textContent='Copy table for Excel',2500)});
+}
+</script>
+</body>
+</html>
